@@ -39,8 +39,9 @@ Every non-stub fake exports exactly:
 | Ownership | `takeOwnershipOf*(scenarioId, destination, key)` | Then steps |
 | Safety net | `throwIfUnownedExist(scenarioId)`, `cleanup(scenarioId)` | After hook, via registry |
 | Pass-through only | `registerConsumer(destination, handler, {keyExtractor})` | boot |
+| Mutation snapshot | `mutationSnapshot(scenarioId)` | Registry, at cleanup, only under the mutation job. Never steps |
 
-No-op stubs export only `throwIfUnownedExist` and `cleanup` (both empty) plus the production-used surface as no-ops; every other export is a crash stub.
+No-op stubs export only `throwIfUnownedExist` and `cleanup` (both empty), plus `mutationSnapshot` returning nothing when the implementation runs mutation testing, plus the production-used surface as no-ops; every other export is a crash stub.
 
 **`takeOwnershipOf*` contract: five clauses, all MUST:**
 1. Require a **concrete identifying key beyond `scenarioId`**. If items nest under a destination (`(scenarioId, destination, key)`), the key must come *beyond* the destination. Destination-only = destination-level sweep. Key accepted but not used to narrow = sweep in a key costume.
@@ -51,10 +52,16 @@ No-op stubs export only `throwIfUnownedExist` and `cleanup` (both empty) plus th
 
 Why no predicates: `() => true` is a degenerate sweep. A string is either the right key or it isn't. Why key must be *uniquely* identifying: a categorical attribute (message type, status) shared across items claims all of them, which is a partial sweep.
 
+**`mutationSnapshot` contract** (only if the implementation runs mutation testing). The mutation job compares each scenario's snapshot between the original code and a mutant. A mutant that changed a snapshot but failed no test means an assertion is missing.
+- **Only what someone outside the app can observe.** Anything else differs on mutants that change nothing observable, and pushes the fix toward pinning implementation details. Datastore: durable state at scenario end, not the call log (it holds overwritten values and failed attempts no reader sees) and not reads. External service: the call log, reads included (a repeated GET is observable to the other party), grouped per identifier. Pass-through, no-op stub, flag fake: nothing. The app's responses come from the registry, not a fake.
+- **The fake owns a canonical form**, since only it knows what it stores: the same meaning gives the same output (sets sorted; decimals, dates and bytes as text; an error as its type and message), and a type with no defined form throws instead of being guessed. It decodes stored formats whose bytes vary per write and strips process-specific text (stack traces) where that text enters. Array order is kept: no fake knows which arrays are bags, and dropping order hides every mutant that flips a sort. Only the snapshot is canonical; what production reads back is unchanged.
+- **Taken by the registry at the start of scenario cleanup**, the one point where fire-and-forget work has settled and state isn't wiped yet. Normal runs never take it. Under the job, a registered fake without the method throws, so a fake that hasn't been migrated fails loudly.
+- **Never read by a step.** It's the one sanctioned inspection method; a step reading it would bypass ownership, and the net could no longer catch a missing assertion. Blocked statically ([`no-mutation-snapshot`](tools/linters.md#no-mutation-snapshot)).
+
 **Invariants, enforced by lint or meta-tests (§13):**
 - **Per-scenario state only**, keyed by scenario ID, including guard sets, counters, and tracking flags added later. Module-level mutable state leaks in run order and shows up only under permutation or parallelism. Dual-context fakes (touched at module load *and* at request time) must read scenario state *inside* each method body, never close over it at init.
 - **Copy-on-read and copy-on-write.** Wrap clone in a helper that throws a diagnostic on non-cloneable values (functions, handles, request objects). Modules that cache fake output must clone at cache time.
-- **No test-only inspection methods** (`getMessages`, `listCaptured`, `getUnownedCount`, call counters). Sole inspection path = `takeOwnershipOf*`. Production-facing reads the real module exports are fine. Call *logging* for ownership is fine; call *counts as the assertion API* is a mock.
+- **No test-only inspection methods** (`getMessages`, `listCaptured`, `getUnownedCount`, call counters). Sole inspection path = `takeOwnershipOf*`. The one exception, `mutationSnapshot`, is never called by tests (above). Production-facing reads the real module exports are fine. Call *logging* for ownership is fine; call *counts as the assertion API* is a mock.
 - **Seed by identifying parameter, not by scenario alone.** A fake returning the same payload whichever key was queried is a mock. Seed domain data (token, siteId, orderId), never response-shaped data (`status`, `body`, `headers`), except fakes whose domain *is* the transport (capture sinks testing 5xx/non-JSON).
 - **Key-not-found mirrors the real boundary** (null/throw/404). A fake that defaults to a success payload hides wrong-key bugs. Unseeded lookup = diagnostic throw naming the missing Given.
 - **Diagnostic errors:** what happened (with scenario ID, method, key), probable cause, what to do. Truncate samples (~200 chars; PII). Exception: simulated real-service errors must match the real service verbatim (`NoSuchKey`, typed codes).
@@ -124,6 +131,10 @@ Telemetry, metrics, tracing, service discovery, server listeners: **no-op stubs,
 Not ownable boundaries (writes nothing). No ownership API, not registered as ownership-bearing; per-scenario reset only. **Every ambient entropy/time source must be fakeable per scenario:** wall clock, monotonic/hrtime, PRNG, UUID/random bytes, timers, shuffle/iteration-order sources, hostname/platform if branched on, runtime env reads post-boot, event-loop ordering primitives.
 
 - **Non-determinism is always a bug.** Remedies: fake the source or fix the timing. Never retry loops, quarantine, or flaky tags. Validating a fix of a probabilistic failure needs statistical confidence (13% fail rate ⇒ ~17 runs for 90%).
+- **Deterministic by default, never the real source.** Two runs of a scenario on the same code see the same values, so failures reproduce and snapshots compare without scrubbing:
+  - The **wall clock is frozen** at a fixed default instant that a Given moves. Only the wall clock: monotonic time and timers stay real, so timeouts and retries still work and a loop waiting on wall-clock time hits the run timeout instead of hanging.
+  - Every **random source falls back to a seeded draw**, one stream per (scenario, source, calling package). A library that draws once per process and caches the result then shifts only its own stream; with one shared stream, every app id after the missing draw shifts depending on which scenarios ran earlier in the process. A Given sequence applies only to the app's own draws.
+  - Verify with two runs at **different worker counts**, compared value by value. Two runs at the same count share their process history and can't show the cached-draw leak.
 - Preserve type identity: subclass the clock type; never replace it with a function/proxy (breaks `instanceof`, early-bound references, libraries that capture `now` at load).
 - Libraries that capture RNG at load, with sealed exports and internal entropy pools, can't be patched via their callers; replace the RNG module itself *before any importer loads*.
 - Global time override also affects dependencies (token expiry, nonce, rate limit): stub those independently if wall-clock matters.
@@ -220,11 +231,11 @@ Assert absence with an **empty-body step**: claims nothing, so any leak stays un
 - Opt-out use is itself linted (advisory `unowned-io-opt-out`).
 
 ### 12.7 Scenario ID, isolation, seeding
-- Each scenario gets a unique ID (generated pre-scenario), **all fake state namespaced by it**, cleaned post-scenario. Result: order-independence, free parallelism (process-per-worker ⇒ no shared mutable state), reproducibility.
+- Each scenario gets a **deterministic** ID derived from its feature file, its position in the file (an Outline row's own line, since two rows can share a name; not a per-process counter, which changes with what a long-lived worker or a retry ran before) and the permutation run (so concurrent permutations of one scenario don't collide on disk), with **all fake state namespaced by it**, cleaned post-scenario. A random ID buys nothing once state is namespaced, and a stable one reproduces. Result: order-independence, free parallelism (process-per-worker ⇒ no shared mutable state), reproducibility.
 - **Ambient scenario-context accessor in a leaf module** (imported by both harness and fakes) to break the import cycle (fakes need the ID; harness needs fakes). Choose the carrier your runner's execution model supports (module variable under sequential/process-per-worker; async-local/contextvar as the default carrier when scenarios can overlap in-process, where a plain set in the before-scenario hook suffices if steps and hooks run synchronously in one context; beware runners that re-enter fresh async contexts per step, which defeats async-local, and raw threads that don't propagate contextvars).
 - Accessor **throws** if context is absent (catches code running outside a scenario: module load, un-awaited async after cleanup). A silent-`undefined` accessor is banned in fakes. Boot window uses a **sentinel** ID (truthy, non-UUID) so fakes read-through safely during app load (feature-flag interceptor passes to real module).
 - **Seed/configure/fail through the World** (the scenario-scoped context object; e.g. `this.seedFake(fake, …)`, `configureFake`, `failFake`), which inject the ID. Direct `fake.seed(scenarioId,…)` and direct state assignment (`fakeX.prop = …`) bypass isolation and leak. Static rule blocks.
-- Temp dirs: rooted under a scenario-owned dir so existing teardown covers them.
+- Temp dirs: rooted under a scenario-owned dir so existing teardown covers them. IDs repeat across runs, so a crashed run's files sit at the next run's paths: clear the scenario's subtree when it starts.
 - **Reload-from-dirty trap:** a Given that seeds dirty data and triggers a cache reload leaves the dirty cache after cleanup unless the After hook also cleans+reloads (parallel-only flake).
 - Seeding by copying a whole collection re-reads other scenarios' dirt: seed one entry.
 
@@ -236,6 +247,7 @@ A trust hierarchy, from always-on/blocking to judgment:
 1. **Unowned-IO detection:** under a scenario ID, record via a registered fake, invoke the same registry-wide check the After hook runs without claiming; assert it throws naming the data. Also catches unregistered fakes and swallowing hooks.
 2. **Cleanup isolation:** record under both scenario A and B, run registry cleanup for A, assert A is clean and B's data is intact in every fake. A B that was never dirtied passes a no-op cleanup.
 3. **Network block active:** after boot, attempt an outbound call and assert failure with **the block's own error signature**. Target a resolvable host (not a closed port: `ECONNREFUSED` fires even with no block ⇒ false green). The always-on backstop for an unfaked *network* boundary in CI. (Non-network boundaries still leak silently: build every fake.)
+4. **Mutation snapshot** (if used): record IO in every registered fake and take its snapshot. Normal runs never take one, so a green suite says nothing about whether it works.
    Ownership-on-empty is static, so no runtime duplicate.
 
 **Network block** (installed at boot): deny at the transport (HTTP interceptor `disableNetConnect`, agent `createConnection` throw, or DNS override) so a missing fake fails loudly.
@@ -294,6 +306,7 @@ takeOwnershipOfWrites(sid, dest, key):     // exact keys, throws on empty, marks
 
 throwIfUnownedExist(sid): collect every (dest,key) with unowned items -> one aggregated throw
 cleanup(sid): delete sid from every map
+mutationSnapshot(sid): canonical(durable[sid]) // durable state, not callLog; mutation job only
 registerFake(self)                         // else the net can't see it
 ```
 
