@@ -70,7 +70,6 @@ mysql2 returns a `JSON` column already parsed (default `jsonStrings` unset; veri
 Node's `fetch()` throws a `TypeError` for network failures (always `TypeError('fetch failed')`; `fetchFailedError()`
 builds the same shape) and for local header validation (pinned by "A subscriber with an invalid header name is never
 contacted and exhausts its retries"), and its abort error is a `DOMException`, also an `Error`. **Defensive fallback.**
-(`trace` could not settle this: the tracer records `fetch` and the fakes as absent, not as leaves.)
 
 ---
 

@@ -1,7 +1,9 @@
 import assert from 'assert';
 import { Given, Then } from '@cucumber/cucumber';
-import { throwIfAnyUnownedExist } from '../support/fake-registry';
-import { takeOwnershipOfSubscriberCreate, failAllDb } from '../support/fakes/fake-db';
+import { throwIfAnyUnownedExist, mutationSnapshotAll, responseSnapshot } from '../support/fake-registry';
+import { jsonable } from '../support/jsonable';
+import { takeOwnershipOfSubscriberCreate, failAllDb, seedSubscribers, FAKE_SEED_CREATED_AT } from '../support/fakes/fake-db';
+import { takeOwnershipOfTimerDelays } from '../support/fakes/non-determinism';
 import {
   dispatchKafkaMessage,
   takeOwnershipOfCommittedOffsets,
@@ -221,4 +223,56 @@ Then('seeding a response that real fetch would never hand back is rejected', fun
     '1xx is a network error in real fetch, so it must not be seedable as an answer.');
   assert.throws(() => seedFetchResponse(this.scenarioId, url, { status: 200, location: '/elsewhere' }), /needs a redirect status/,
     'Only 301/302/303/307/308 are followed, so a Location on any other status must be rejected.');
+});
+
+// ── Mutation snapshots ────────────────────────────────────────────────────────
+// These steps are the one place a step reads mutationSnapshot: they check the snapshot itself, not the app's IO,
+// and every IO they record is still claimed through ownership.
+
+const SNAPSHOT_URL = 'https://snapshot.example.com/hook';
+
+Given('IO is recorded in every fake that records it', async function (this: WebhooksWorld) {
+  seedSubscribers(this.scenarioId, [{ id: 7, name: 'Snap', topic: 'snap-topic', url: SNAPSHOT_URL, headers: { 'x-a': '1' } }]);
+  await fetch(SNAPSHOT_URL, { method: 'POST', headers: { 'X-Trace': 't-1' }, body: '{"n":1}' });
+  // No subscriber for this topic, so the only IO is the offset commit, which the commit auto-default claims.
+  await dispatchKafkaMessage('snap-only-topic', 'payload', null, { partition: 2, offset: '41' });
+  // Runs at 0 ms like every in-scenario timer; the 2500 ms it asked for is what the snapshot pins.
+  await new Promise<void>((resolve) => setTimeout(resolve, 2500));
+  // A read with no IO, so the response is the only thing it adds to the snapshot.
+  this.response = await this.request.get('/api/subscribers');
+});
+
+Then("every registered fake's mutation snapshot shows that IO, the same on every read", function (this: WebhooksWorld) {
+  const first = mutationSnapshotAll(this.scenarioId);
+  assert.deepStrictEqual(first, {
+    db: {
+      subscribers: [{ id: 7, name: 'Snap', topic: 'snap-topic', url: SNAPSHOT_URL, headers: { 'x-a': '1' }, created_at: FAKE_SEED_CREATED_AT.toISOString() }],
+      topicFlags: [],
+      deliveryLog: [],
+    },
+    fetch: { [SNAPSHOT_URL]: [{ url: SNAPSHOT_URL, method: 'POST', headers: { 'x-trace': 't-1' }, body: '{"n":1}' }] },
+    'kafka-inbound': { commits: { 'snap-only-topic/2': [{ offset: '42', failed: false }] }, consumer: [] },
+    openfeature: null,
+    'non-determinism': [2500],
+  }, 'A fake snapshot did not show what it recorded. Probable cause: a fake snapshots its call log instead of durable state, or drops a field.');
+  assert.deepStrictEqual(mutationSnapshotAll(this.scenarioId), first,
+    'Two reads of one scenario gave different snapshots. Probable cause: a snapshot carries a value that changes per read.');
+
+  const responses = responseSnapshot(this) as { response: { status: number; headers: Record<string, unknown>; text: string } };
+  assert.strictEqual(responses.response.status, 200, 'The response snapshot should carry the status of the GET.');
+  assert.deepStrictEqual(JSON.parse(responses.response.text), [{ id: 7, name: 'Snap', topic: 'snap-topic', url: SNAPSHOT_URL, headers: { 'x-a': '1' }, created_at: FAKE_SEED_CREATED_AT.toISOString() }],
+    'The response snapshot should carry the body the app sent.');
+  assert.ok(!('date' in responses.response.headers), 'The response snapshot must drop Date: it is the server clock, not app output.');
+
+  assert.deepStrictEqual(takeOwnershipOfDeliveriesForUrl(this.scenarioId, SNAPSHOT_URL),
+    [{ url: SNAPSHOT_URL, method: 'POST', headers: { 'x-trace': 't-1' }, body: '{"n":1}' }]);
+  assert.deepStrictEqual(takeOwnershipOfTimerDelays(this.scenarioId, 2500), [{ delayMs: 2500, order: 1 }]);
+});
+
+Then('a mutation snapshot rejects a value it has no canonical form for', function () {
+  class Handle {}
+  assert.throws(() => jsonable({ ok: [new Handle()] }), /No canonical form for Handle at \$\.ok\[0\]/,
+    'jsonable must throw on a type it has no form for, naming where, instead of guessing.');
+  assert.deepStrictEqual(jsonable({ b: new Set([2, 1]), a: new Error('x') }), { a: { error: 'Error', message: 'x' }, b: [1, 2] },
+    'jsonable must sort object keys and set members, and keep only an error\'s type and message.');
 });

@@ -119,7 +119,7 @@ The inner loop above runs `<BDD_SUITE_CMD>` — the suite once, under default fl
 
 Once a BDD PR is under review, invoke `/telem-node:review-pr-comments`. Per reviewer comment it gives a **right/wrong + bucket** verdict (local / convention / methodology-defect / reviewer-wrong), a **methodology explanation** the reviewer will accept, and a **drafted reply**. Like the phases above, this file routes; the skill holds the *how*.
 
-The core rule is **route the finding, don't just fix the site**: a reviewer sees the diff, not the whole suite, so fixing only the one line they flagged is the least valuable response. A **convention** belongs in the repo guide (`<BDD_DIR>/WRITING-TESTS.md` / `<BDD_DIR>/WRITING-FAKES.md`) with a pointer left at the site, **widened** across every other place it occurs; a **methodology defect** goes to a retro. It's advisory — the human approves each action and reply.
+The core rule is **route the finding, don't just fix the site**: a reviewer sees the diff, not the whole suite, so fixing only the one line they flagged is the least valuable response. A **convention** belongs in the repo guide (`<BDD_DIR>/WRITING-TESTS.md` / `<BDD_DIR>/WRITING-FAKES.md`) with a pointer left at the site, **widened** across every other place it occurs; a **methodology defect** is reported to the user, who maintains the skills. It's advisory — the human approves each action and reply.
 
 ### Hard Rules
 

@@ -122,8 +122,8 @@ Coverage can hit 100% with each dimension tested individually; the **cross-produ
 4. **Fill** the scenarios the dispositions require.
 
 Judgment the tool cannot check (it only requires a disposition and, for some, a reason):
-- **`covered`**: quote the scenario title in the reason.
-- **`belt`**: shares a code path with an existing scenario, **confirmed by reading it**. Fill as a compact Scenario Outline under a marked section, with assertions that hit the interaction-bearing output (a liveness-only assertion is a false tripwire); quote the filling title.
+- **`covered`**: cite the scenario in the reason ([citation rules](tools/check-decision-table.md#4-the-cross-check-against-the-feature-file-optional)).
+- **`belt`**: shares a code path with an existing scenario, **confirmed by reading it**. Fill as a compact Scenario Outline under a marked section, with assertions that hit the interaction-bearing output (a liveness-only assertion is a false tripwire); cite the filling Outline row.
 - **`cannot-occur`**: the one mechanical test is *can this input arrive here?* If yes, the cell is covered/new/belt, never `cannot-occur`, however identical its outcome. A missing validation is a behavior, not an absence. Same outcome ⇒ `belt` (name the shared path).
 - **Sequential short-circuit collapse**: auth → validation → logic makes "auth fails + validation fails" impossible, but still write **one scenario per failure point**; short-circuit order may change in a refactor.
 - **Fold a nested pipeline** into one ordered outcome dimension (`render_path=[no-items,no-template,outside-window,sent]`) crossed only against genuinely independent axes (an axis that exists only under one fold value is nested under it, not crossed). **Fold same-facet flat options** into a derived combo-dimension (`visibility_filter=[published-only,archived-only,both-set,neither]`); the tell you skipped it: a row per flag and none where two same-facet flags are both set. Prefer narrowing a dimension's values over a wall of `cannot-occur`.

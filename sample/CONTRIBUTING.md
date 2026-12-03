@@ -104,7 +104,7 @@ npm run bdd-test:permutations
 
 Once a BDD PR is under review, invoke `/telem-bdd-node:review-pr-comments`. Per reviewer comment it gives a **right/wrong + bucket** verdict (local / convention / methodology-defect / reviewer-wrong), a **methodology explanation** the reviewer will accept, and a **drafted reply**. Like the phases above, this file routes; the skill holds the *how*.
 
-The core rule is **route the finding, don't just fix the site**: a reviewer sees the diff, not the whole suite, so fixing only the one line they flagged is the least valuable response. A **convention** belongs in the repo guide (`test/telem/WRITING-TESTS.md` / `test/telem/WRITING-FAKES.md`) with a pointer left at the site, **widened** across every other place it occurs; a **methodology defect** goes to a retro. It's advisory — the human approves each action and reply.
+The core rule is **route the finding, don't just fix the site**: a reviewer sees the diff, not the whole suite, so fixing only the one line they flagged is the least valuable response. A **convention** belongs in the repo guide (`test/telem/WRITING-TESTS.md` / `test/telem/WRITING-FAKES.md`) with a pointer left at the site, **widened** across every other place it occurs; a **methodology defect** is reported to the user, who maintains the skills. It's advisory — the human approves each action and reply.
 
 ### Hard Rules
 

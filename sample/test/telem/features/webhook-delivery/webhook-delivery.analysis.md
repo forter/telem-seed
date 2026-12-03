@@ -78,7 +78,7 @@ Grepped `src/` for `handleMessage`, `deliver`, `delivery_log`, `logAttempt`, `is
 
 ## 6. COLLECTED-WISDOM Entries
 
-"The Kafka fake", "The Kafka consumer lifecycle" (the stub's subscribe/run/stop are an owned model; `connect`/`disconnect` are plain state; `commitOffsets` captures `{topic, partition, offset}`), "WEBHOOK_MAX_ATTEMPTS is frozen at module load" and "Scenario ids and randomUUID".
+"The Kafka fake", "The Kafka consumer lifecycle" (the stub's subscribe/run/stop are an owned model; `connect`/`disconnect` are plain state; `commitOffsets` captures `{topic, partition, offset}`), and "WEBHOOK_MAX_ATTEMPTS is frozen at module load".
 
 ---
 

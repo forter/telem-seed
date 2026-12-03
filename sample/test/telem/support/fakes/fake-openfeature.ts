@@ -188,7 +188,8 @@ function cleanup(scenarioId: string): void {
   installedProviders.delete(scenarioId);
 }
 
-registerFake({ name: 'openfeature', throwIfUnownedExist, cleanup });
+// Flag reads are inputs: nothing observable to snapshot.
+registerFake({ name: 'openfeature', throwIfUnownedExist, cleanup, mutationSnapshot: () => null });
 
 /** Shape injected as `@openfeature/server-sdk` into require.cache. */
 export const openfeatureFake = {

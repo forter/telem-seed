@@ -1,7 +1,15 @@
+import { jsonable } from './jsonable';
+
 export interface Fake {
   name?: string;
   throwIfUnownedExist(scenarioId: string): void;
   cleanup(scenarioId: string): void;
+  /**
+   * What someone outside the app could observe of this scenario's IO, for the mutation job only: it compares
+   * snapshots between the original code and a mutant. null when the fake has nothing observable. Never read by
+   * a step: that would bypass ownership.
+   */
+  mutationSnapshot(scenarioId: string): unknown;
 }
 
 /** One entry per faked IO boundary; built by seedRequireCache / addGlobalFake in world.ts. */
@@ -47,8 +55,78 @@ export function throwIfAnyUnownedExist(scenarioId: string): void {
   }
 }
 
-/** Calls cleanup on every registered fake; logs (does not throw) on individual failures. */
-export function cleanupScenario(scenarioId: string): void {
+// Installed by the mutation job; normal runs leave it unset and never take a snapshot.
+const MUTATION_SNAPSHOT_SINK = Symbol.for('telem-bdd.mutationSnapshotSink');
+type MutationSnapshotSink = (snapshot: { scenarioId: string; fakes: Record<string, unknown>; responses: unknown }) => void;
+
+/** Every registered fake's mutation snapshot, by registry name, in canonical form. */
+export function mutationSnapshotAll(scenarioId: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const fake of fakeRegistry) {
+    // The name is the snapshot's key: a missing or shared one would let one fake's IO replace another's unseen.
+    const name = fake.name;
+    if (!name || name in out) {
+      throw new Error(
+        `[fake-registry] A fake registered ${name ? `under the duplicate name '${name}'` : 'without a name'}, so its mutation snapshot would ` +
+          'replace another fake\'s. Fix: give every registerFake() call its own name.',
+      );
+    }
+    if (typeof fake.mutationSnapshot !== 'function') {
+      throw new Error(`[fake-registry] Fake '${name}' has no mutationSnapshot(). Fix: add one (see fakes.md, the mutationSnapshot contract).`);
+    }
+    out[name] = jsonable(fake.mutationSnapshot(scenarioId), name);
+  }
+  return out;
+}
+
+/** HTTP response fields, as supertest returns them. */
+interface ResponseLike {
+  status: number;
+  headers: Record<string, unknown>;
+  text?: string;
+}
+
+// The app's answers to the When steps. Date is the server clock, not the app's output.
+function snapshotResponse(res: ResponseLike | undefined): unknown {
+  if (res === undefined) return null;
+  const { date: _date, ...headers } = res.headers;
+  return { status: res.status, headers, text: res.text ?? null };
+}
+
+/**
+ * Every World field a When step stores an HTTP response in (one response, or a list). A response kept anywhere
+ * else is missing from the mutation snapshot, so a new field goes here.
+ */
+export const WORLD_RESPONSE_FIELDS = ['response', 'responses', 'registrationResponses'] as const;
+type ResponseWorld = Partial<Record<(typeof WORLD_RESPONSE_FIELDS)[number], ResponseLike | ResponseLike[]>>;
+
+/** The app's responses held by the World, in canonical form. */
+export function responseSnapshot(world: ResponseWorld): unknown {
+  return jsonable(
+    Object.fromEntries(
+      WORLD_RESPONSE_FIELDS.map((field) => {
+        const value = world[field];
+        return [field, Array.isArray(value) ? value.map(snapshotResponse) : snapshotResponse(value)];
+      }),
+    ),
+  );
+}
+
+/**
+ * Calls cleanup on every registered fake; logs (does not throw) on individual failures. Under the mutation job,
+ * first hands the snapshot to its sink: fire-and-forget work has settled by now and state isn't wiped yet. That
+ * path throws when a fake can't be snapshotted, after cleanup has still run.
+ */
+export function cleanupScenario(scenarioId: string, world?: Parameters<typeof responseSnapshot>[0]): void {
+  const sink = (globalThis as Record<symbol, unknown>)[MUTATION_SNAPSHOT_SINK] as MutationSnapshotSink | undefined;
+  try {
+    if (sink) sink({ scenarioId, fakes: mutationSnapshotAll(scenarioId), responses: world ? responseSnapshot(world) : null });
+  } finally {
+    cleanupFakes(scenarioId);
+  }
+}
+
+function cleanupFakes(scenarioId: string): void {
   for (const fake of fakeRegistry) {
     try {
       fake.cleanup(scenarioId);

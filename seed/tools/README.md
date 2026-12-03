@@ -10,3 +10,4 @@ The Telem skills and runtime use quite a few tailor-made tools. This is a list o
 6. [Flag audit](./flag-audit.md).
 7. [Lint rules](./linters.md).
 8. [LLM lint](./llm-lint.md).
+9. [Mutation testing](./mutation-test.md).
