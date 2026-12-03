@@ -25,7 +25,7 @@ load and clear-on-failure each turn the feature red. Remaining gaps:
 
 - **Unreachable (no production caller): `onClose()`.** The SDK calls it only when a provider is
   replaced or `OpenFeature.close()` runs; the app sets the provider once, and `shutdown()` in
-  `src/index.ts` never closes OpenFeature (harmless: it calls `process.exit`). A `telem-bdd trace` of the
+  `src/index.ts` never closes OpenFeature (harmless: it calls `process.exit`). Tracing the
   reload-recovery scenario confirmed it never runs.
 - **Unreachable (no production caller): `resolveStringEvaluation` / `resolveNumberEvaluation` /
   `resolveObjectEvaluation`.** `isTopicBlocked()` is the only evaluation call site and it is boolean.
