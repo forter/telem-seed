@@ -28,3 +28,5 @@ An anchor moves forward only when its check is clean or the user accepts what's 
 4. **Gate hygiene**: Every standing warning gets fixed, or suppressed with a written reason. A gate that is always yellow will get ignored, so this is the time to fix it.
 
 Then advance the production anchor if all four checks are clean, and report each check as clean or outstanding.
+
+After sync ends, the [mutation job](../tools/mutation-test.md) may run on sync's branch. It never gates the anchor.

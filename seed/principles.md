@@ -114,6 +114,7 @@ Here are some of the tools used to replace the agent's judgment:
 | What input permutations don't have a test?                                          | Decision tables materialize cross-products and set-compare all declared combinations                                |
 | Does a test read a certain flag?                                                    | Feature flag runtime accounting, compared to a pre-declared manifest                                                |
 | Do we need to change output assertions for a test?                                  | A test that under- or over-declares input/output assertions fails                                                   |
+| Would a test fail if this code changed?                                             | [Mutation testing](./tools/mutation-test.md) changes the code and checks that a test notices                         |
 | Are these tests readable and use the same standard as other tests for this service? | A set of deterministic and non-deterministic linters checks the text, implementation, and architecture of the tests |
 
 This principle can be summarized as: (1) Human and agent judgment is fallible, and (2) Do not reason your way out of a tight spot.
