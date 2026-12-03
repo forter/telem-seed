@@ -33,13 +33,15 @@ Illustrative only (not a required syntax):
 dimension auth = valid, expired, missing
 dimension cache = hit, miss
 auth | cache | disposition | reason
-valid | hit | covered | "returns cached profile"
-valid | miss | new | "fetches and caches the profile"
-expired | hit | cannot-occur | auth runs before the cache lookup
-expired | miss | cannot-occur | auth runs before the cache lookup
-missing | hit | cannot-occur | auth runs before the cache lookup
-missing | miss | cannot-occur | auth runs before the cache lookup
+valid | hit | covered | cite: Returns the cached profile
+valid | miss | new | cite: Fetches and caches the profile
+expired | hit | belt | auth rejects before the cache is read; cite: Rejects a stale token | row: cache=hit
+expired | miss | belt | auth rejects before the cache is read; cite: Rejects a stale token | row: cache=miss
+missing | hit | belt | auth rejects before the cache is read; cite: Rejects a request without a token | row: cache=hit
+missing | miss | belt | auth rejects before the cache is read; cite: Rejects a request without a token | row: cache=miss
 ```
+
+The auth-failure rows are `belt`, not `cannot-occur`: a request with bad auth still arrives while the cache is warm or cold, it just takes the same path. Each cites a row of an Outline, since a `belt` fill is a compact Outline (§4).
 
 The file is regenerated whenever the flow is touched and never committed. Lasting knowledge goes in
 durable docs.
@@ -48,7 +50,7 @@ durable docs.
 
 | Disposition | Meaning | Reason required? |
 |---|---|---|
-| covered | An existing scenario tests this cell | No, but should name the scenario |
+| covered | An existing scenario tests this cell | No, but should cite the scenario (§4) |
 | new | A distinct path; a full scenario was written | No |
 | belt | Shares a code path with another scenario; a short outline suffices | Yes |
 | cannot-occur | This input can't reach this path | Yes |
@@ -75,10 +77,14 @@ way to be given the feature file and to run this check. How is yours to design.
 
 The table can only prove the *declared* grid is filled. The feature file closes two gaps:
 
-- **Claims with nothing behind them.** A `covered`, `new` or `belt` row must name a scenario that exists.
-  The table has no scenario column, so the name goes in the reason; when the cross-check runs, those three
-  dispositions therefore need a non-empty reason, even `new` and `covered`, where it's otherwise optional.
-  This mainly catches a well-argued `belt` row with no outline written, and an all-`new` table with no scenarios.
+- **Claims with nothing behind them.** A `covered`, `new` or `belt` row must cite exactly one scenario
+  that exists: a plain `Scenario` by its title, or a `Scenario Outline` by its title plus a row of its
+  `Examples`. The table has no scenario column, so the citation goes in the reason; when the cross-check
+  runs, those three dispositions therefore need a citation, even `new` and `covered`, where a reason is
+  otherwise optional. This mainly catches a well-argued `belt` row with no outline written, and an
+  all-`new` table with no scenarios.
+- **One scenario standing in for many cells.** A scenario (or Outline row) runs one input, so citing it as
+  `covered` or `new` for more than one cell of a table is an error. `belt` rows may share one.
 - **Under-declared dimensions.** If a parameter column shares a dimension's name, every value in it must
   be declared.
 
@@ -101,7 +107,11 @@ matching column; guessing produces false positives.
   ignore blank lines.
 - **Stray comment lines** before the header: pick a behavior. telem rejects them as a malformed
   declaration.
-- **Reasons are messy free text.** Match scenario names as a plain substring, not by parsing quotes.
+- **Reasons are messy free text.** Mark the citation so the tool can find it, then look the title up
+  exactly among the feature's titles, so quotes and commas in titles need no escaping. A substring test
+  lets a citation pass without pointing at anything: in telem, 18 hollow cells passed five green runs.
+  A citation fails when its title is shared by two scenarios, when it gives an Outline no row or a row
+  its `Examples` don't have, or when it gives a plain `Scenario` a row.
 - **Shared outlines.** Several `belt` rows may name one scenario; allow it.
 - **Exit codes.** telem exits non-zero for both an incomplete table and unreadable input, distinguished
   only by message. Use separate codes if callers need to tell them apart. Help should work anywhere in
