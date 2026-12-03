@@ -91,6 +91,27 @@ The table can only prove the *declared* grid is filled. The feature file closes 
 Scan for scenario titles and parameter columns only; don't build a full parser. Skip dimensions with no
 matching column; guessing produces false positives.
 
+### 5. The reasons projection (second output)
+
+The reason-quality rule ([linters.md](./linters.md#decision-table-reason-quality)) is an LLM lint, and a
+big table doesn't fit a model's context. Its rows repeat a handful of reasons, so on a pass the tool can
+write a **projection** for the rule to read instead: one line per distinct `belt` or `cannot-occur` reason,
+standing for every row that shares it.
+
+- **Group** rows whose reasons are the same once Unicode form, case and punctuation are ignored. Only
+  group a set of rows that is an exact cross-product of the values it spans, so a line never claims a row
+  it doesn't stand for; split it otherwise.
+- **Strip the citation before comparing**, and show the cited scenarios (or Outline rows) as a set on the
+  line, like a dimension. Every `belt` row cites its own Outline row (§4), so comparing whole reasons would
+  fold nothing and set off the warning below on a table whose reasons are fine.
+- **Show each dimension as the set of values its rows span** (all of them, all but some, a list, or one),
+  plus a row count. Not one representative row: that hides which dimension a reason fails to explain,
+  which is what the reviewer needs to see.
+- **Reject dimension values that read as set syntax**, and remove a projection written by an earlier pass
+  when this one fails, so there is never a stale file to lint.
+- Print `N rows → M lines`. An `M` close to `N` on a big table means the reasons restate their rows instead
+  of naming a shared mechanism.
+
 ## Challenges and edge cases
 
 - **The declaration is trusted.** Leave out a value and everything passes. Say so in the help text.
