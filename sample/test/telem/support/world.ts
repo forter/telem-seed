@@ -131,8 +131,25 @@ BeforeAll(async function () {
 });
 
 // ---- Per-scenario lifecycle ----
-Before(async function () {
-  this.scenarioId = crypto.randomUUID();
+
+// Scenario ids are deterministic: the same scenario gets the same id on every run, so failures reproduce and
+// mutation snapshots of unchanged code compare equal. The source line tells apart Outline rows that share a name
+// (each row has its own), and unlike a per-process counter it doesn't depend on what a long-lived worker or a
+// --retry ran before. The flag permutation keeps concurrent permutations of one scenario apart.
+function scenarioIdFor(uri: string, line: number, run: string): string {
+  const h = crypto.createHash('sha256').update(`${uri}\0${line}\0${run}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+Before(async function ({ pickle }) {
+  const run = JSON.stringify(this.parameters?.flagPermutation || process.env.FLAG_PERMUTATION || '');
+  if (!pickle.location) {
+    throw new Error(
+      `[world] Scenario "${pickle.name}" has no source location, so its id can't be derived. ` +
+        'Probable cause: a @cucumber/cucumber version whose pickles lack location. Fix: upgrade it.',
+    );
+  }
+  this.scenarioId = scenarioIdFor(pickle.uri, pickle.location.line, run);
   setCurrentScenarioId(this.scenarioId);
   this.request = request;
   // The consumer module keeps subscribedTopics/isRunning at module level; give each scenario a fresh copy so

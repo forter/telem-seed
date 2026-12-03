@@ -160,8 +160,8 @@ export async function assertKafkaSubscriptions(this: WebhooksWorld): Promise<voi
 
 // The single After hook. Ordering within this body is guaranteed:
 //   1. Auto-default ownership claims (assertNoUnownedChanges last)
-//   2. Per-scenario cleanup, in a finally so a failing assertion can't skip it: every scenario has the same
-//      scenarioId (see COLLECTED-WISDOM.md "Scenario ids and randomUUID"), so stale state would leak into the next one.
+//   2. Per-scenario cleanup, in a finally so a failing assertion can't skip it: scenario ids repeat across runs
+//      (see scenarioIdFor in world.ts), so state left behind would greet the same scenario next time.
 After(async function (this: WebhooksWorld) {
   try {
     // The Kafka consumer is driven by a fire-and-forget subscribe; let it finish before claiming its effects.
