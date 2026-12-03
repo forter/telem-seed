@@ -174,7 +174,7 @@ After(async function (this: WebhooksWorld) {
       }
     }
   } finally {
-    cleanupScenario(this.scenarioId);
+    cleanupScenario(this.scenarioId, this);
   }
 });
 

@@ -12,9 +12,10 @@
 // like any other effect: the backoff schedule is observable behaviour, so a scenario that retries must
 // claim it (takeOwnershipOfTimerDelays) and an unclaimed timer fails the scenario.
 //
-// No discriminator tells the retry sleeps from other timers: deliver.ts's sleep() is the only setTimeout set
-// inside a scenario (supertest, express, cucumber and the other fakes set none). A future dependency's timer
-// shows up as an unowned timer with its delay, rather than being filtered out.
+// No discriminator tells the retry sleeps from other timers: in production code, deliver.ts's sleep() is the only
+// setTimeout set inside a scenario (supertest, express, cucumber and the other fakes set none; the mutation-snapshot
+// meta-test sets one on purpose and claims it). A future dependency's timer shows up as an unowned timer with its
+// delay, rather than being filtered out.
 //
 // Known divergence (intentional): at 0 ms the relative order of CONCURRENT timers collapses to the order
 // they were registered in, where real timers fire shortest-delay first. A single delivery's retries are a
@@ -218,6 +219,8 @@ export async function advanceVirtualClock(scenarioId: string, ms: number): Promi
 // ---- Registry ----
 registerFake({
   name: 'non-determinism',
+  // The backoff delays production asked for: they decide when a subscriber sees each retry.
+  mutationSnapshot: (scenarioId: string) => (timers.get(scenarioId) ?? []).map((t) => t.delayMs),
   throwIfUnownedExist: (scenarioId: string) => {
     const log = timers.get(scenarioId) ?? [];
     const owned = ownedTimers.get(scenarioId) ?? new Set<number>();

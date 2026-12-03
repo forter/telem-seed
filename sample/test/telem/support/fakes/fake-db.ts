@@ -770,4 +770,18 @@ export const mysql2SafetyNet = {
   },
 };
 
-registerFake({ name: 'db', throwIfUnownedExist, cleanup });
+/**
+ * Durable state at scenario end: what a later reader of the database would find. Not the ownership log, which
+ * also holds failed attempts and writes later undone, and not reads. Rows in primary-key order (a table has no
+ * order of its own); delivery_log in insert order, which its AUTO_INCREMENT id would show.
+ */
+function mutationSnapshot(scenarioId: string): unknown {
+  const state = states.get(scenarioId);
+  return {
+    subscribers: [...(state?.subscribers ?? [])].sort((a, b) => a.id - b.id),
+    topicFlags: [...(state?.topicFlags ?? [])].sort((a, b) => (a.topic < b.topic ? -1 : a.topic > b.topic ? 1 : 0)),
+    deliveryLog: (state?.deliveryLogs ?? []).map(({ owned: _owned, ...row }) => row),
+  };
+}
+
+registerFake({ name: 'db', throwIfUnownedExist, cleanup, mutationSnapshot });

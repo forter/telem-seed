@@ -67,3 +67,10 @@ Feature: Harness safety-net meta-tests
 
   Scenario: Response seeding rejects answers real fetch would never hand back
     Then seeding a response that real fetch would never hand back is rejected
+
+  # The mutation job compares these snapshots between the original code and a mutant. Normal runs never take
+  # one, so a green suite says nothing about whether they work; this scenario does.
+  Scenario: Every registered fake gives a canonical mutation snapshot of what it recorded
+    Given IO is recorded in every fake that records it
+    Then every registered fake's mutation snapshot shows that IO, the same on every read
+    And a mutation snapshot rejects a value it has no canonical form for

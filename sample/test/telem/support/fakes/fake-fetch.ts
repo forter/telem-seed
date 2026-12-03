@@ -225,7 +225,17 @@ function cleanup(scenarioId: string): void {
 }
 
 // Register with the fake registry so world.ts After hook can call throwIfUnownedExist + cleanup.
-registerFake({ name: 'fetch', throwIfUnownedExist, cleanup });
+/**
+ * Every request the app sent, grouped per URL: each one reaches the subscriber, so even a repeat is observable.
+ * Grouping keeps the interleaving of concurrent deliveries to different subscribers out of the comparison.
+ */
+function mutationSnapshot(scenarioId: string): unknown {
+  const byUrl: Record<string, DeliveryCall[]> = {};
+  for (const { owned: _owned, ...call } of captured.get(scenarioId) ?? []) (byUrl[call.url] ??= []).push(call);
+  return byUrl;
+}
+
+registerFake({ name: 'fetch', throwIfUnownedExist, cleanup, mutationSnapshot });
 
 /**
  * Replaces global.fetch at module load time. Documented behaviour reproduced (WHATWG fetch / undici): URL parsed and

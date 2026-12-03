@@ -553,6 +553,17 @@ export async function dispatchKafkaMessage(
 
 registerFake({
   name: 'kafka-inbound',
+  /**
+   * What the broker sees: offset commits grouped per topic-partition (a failed attempt included, since it reached
+   * the broker), and the consumer's subscribe / run / stop calls in call order (group membership depends on it).
+   */
+  mutationSnapshot: (scenarioId: string) => {
+    const commits: Record<string, Array<{ offset: string; failed: boolean }>> = {};
+    for (const { topic, partition, offset, failed } of commitLog.get(scenarioId) ?? []) {
+      (commits[`${topic}/${partition}`] ??= []).push({ offset, failed });
+    }
+    return { commits, consumer: lifecycleLog.get(scenarioId) ?? [] };
+  },
   throwIfUnownedExist: (scenarioId: string) => {
     const log = commitLog.get(scenarioId) ?? [];
     const owned = ownedCommits.get(scenarioId) ?? new Set<number>();
