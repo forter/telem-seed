@@ -116,7 +116,7 @@ After the PR opens. Unlike the skills above, this one is not tied to a numbered 
    - **Verdict:** valid or a misunderstanding. Valid means the reviewer found a real problem, even if their proposed fix is wrong or incomplete (the problem is judged, then the correct fix is recommended).
    - **Bucket**, **explanation** (in terms a reviewer who doesn't know the methodology will accept), and for a valid finding the **widen result** (the search it ran and the other instances found, with references).
 3. **Present** every thread (valid or not): the point in one line, verdict and bucket, explanation, the recommended action with widen count, and a drafted reply. A valid reply acknowledges the finding and says what was done and how wide it goes. A `reviewer-wrong` reply explains the methodology courteously and says nothing will change.
-4. **Apply nothing until the user decides**, per comment. Approved actions are then carried out, including widening, routing to the guide, and filing a retro.
+4. **Apply nothing until the user decides**, per comment. Approved actions are then carried out, including widening, routing to the guide, and reporting methodology defects.
 
 **Buckets and the rule behind them: route the finding, don't just fix the site.**
 
@@ -124,11 +124,11 @@ After the PR opens. Unlike the skills above, this one is not tied to a numbered 
 | --- | --- | --- |
 | `local` | A real problem specific to this flow. Also used when the rule generalizes but the methodology or a lint rule already carries it. | Fix here (and widen); nothing to route. |
 | `convention` | A real problem that is a rule the whole suite should follow and isn't captured yet. | Fix here, widen across the suite, move the rule into the repo guide and leave a one-line pointer at the site. |
-| `methodology-defect` | The methodology itself produced it. Test: would following the methodology faithfully still have produced this? If the methodology already forbids it, it's `convention` or `local`. | Fix and widen locally, and route to a retrospective. |
+| `methodology-defect` | The methodology itself produced it. Test: would following the methodology faithfully still have produced this? If the methodology already forbids it, it's `convention` or `local`. | Fix and widen locally, and report it to the user as a defect in the Telem skills, with the evidence. The user maintains the skills, so the fix belongs there, not in this repo. |
 | `reviewer-wrong` | The reviewer misunderstood a correct choice (for example, challenging an input the code genuinely accepts). | Change nothing in the code. Optionally add a one-line provenance comment to head off re-litigation ([Scenario Design §6](../scenario-design.md#6-context-preservation)). |
 
 **Widen every comment.** For any `convention`, and often `local`, count the other occurrences across all feature files and fakes before replying, so the reply says "fixed here and the N other places". Some shapes are structural or ratio patterns (for example, a negative step on every scenario of a file), so count by shape, not just by searching the flagged text.
 
-**Commit hygiene.** Fixes made in response to review are a separate concern from other work in flight. Widening, guide routing and the retro each go in their own small commit.
+**Commit hygiene.** Fixes made in response to review are a separate concern from other work in flight. Widening and guide routing each go in their own small commit.
 
-**Done when:** every unresolved thread has verdict, bucket, explanation and a drafted reply; valid `convention` findings carry a widen count and a routing recommendation; `methodology-defect` findings are flagged for a retro; and the user has decided per comment. Nothing was rewritten without the user's approval.
+**Done when:** every unresolved thread has verdict, bucket, explanation and a drafted reply; valid `convention` findings carry a widen count and a routing recommendation; `methodology-defect` findings are reported to the user with evidence; and the user has decided per comment. Nothing was rewritten without the user's approval.
